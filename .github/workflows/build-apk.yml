@@ -1,4 +1,4 @@
-name: Build PixScan APK
+name: Build ScanVeda APK & Play Store AAB
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  build-apk:
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -35,24 +35,61 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Decode Release Keystore (if configured)
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing enabled."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No release keystore secret found; building unsigned Play Store AAB check + debug APK."
+          fi
 
-      - name: Prepare named APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk PixScan-debug.apk
+      - name: Build Test APK & Play Store Release Bundle (R8 Enabled)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle assembleDebug bundleRelease --no-daemon --stacktrace
 
-      - name: Upload PixScan Debug APK Artifact
+      - name: Prepare named outputs
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ScanVeda-debug.apk
+          cp app/build/outputs/bundle/release/app-release.aab ScanVeda-release.aab
+          ls -lh ScanVeda-debug.apk ScanVeda-release.aab
+
+      - name: Upload ScanVeda Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PixScan-debug-apk
-          path: PixScan-debug.apk
+          name: ScanVeda-debug-apk
+          path: ScanVeda-debug.apk
+
+      - name: Upload ScanVeda Play Store AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScanVeda-playstore-aab
+          path: ScanVeda-release.aab
 
       - name: Publish Direct Download Release
         env:
           GH_TOKEN: ${{ github.token }}
+          IS_SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest PixScan-debug.apk \
-            --title "PixScan v2.0.0 (CamScanner Edition)" \
-            --notes "Full CamScanner-style UI + Multi-page Scan, ID Card 2-in-1 A4, Magic Color/B&W filters, OCR, E-Signature Stamp, Merge, Compress, KYC Watermark, QR Scanner & Folders (commit ${GITHUB_SHA::7})." \
-            --latest
+          if [ "$IS_SIGNED" = "true" ]; then
+            gh release create latest ScanVeda-debug.apk ScanVeda-release.aab \
+              --title "ScanVeda v3.0.0 (Play Store Ready)" \
+              --notes "Responsive edge-to-edge build with adaptive icons, R8 shrinking, signed Play Store .aab & direct test .apk (commit ${GITHUB_SHA::7})." \
+              --latest
+          else
+            gh release create latest ScanVeda-debug.apk \
+              --title "ScanVeda v3.0.0 (Responsive Edition)" \
+              --notes "Responsive edge-to-edge build fixing status/nav bar overlap + adaptive icon + R8 Play Store bundle verified (.aab in Actions artifacts, add upload keystore secrets for signed Play Store upload). Commit ${GITHUB_SHA::7}." \
+              --latest
+          fi
