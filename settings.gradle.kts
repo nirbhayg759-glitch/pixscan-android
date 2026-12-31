@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PixScan"
+rootProject.name = "ScanVeda"
 include(":app")
