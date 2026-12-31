@@ -47,30 +47,46 @@ jobs:
             echo "Release signing enabled."
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "No release keystore secret found; building unsigned Play Store AAB check + debug APK."
+            echo "No release keystore secret found; building unsigned release APK/AAB checks + installable debug APK."
           fi
 
-      - name: Build Test APK & Play Store Release Bundle (R8 Enabled)
+      - name: Build Debug APK, Release APK (for OEM/Free Stores) & Release AAB (for Play Store)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle assembleDebug bundleRelease --no-daemon --stacktrace
+          gradle assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace
 
       - name: Prepare named outputs
+        id: outputs
+        env:
+          IS_SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk ScanVeda-debug.apk
           cp app/build/outputs/bundle/release/app-release.aab ScanVeda-release.aab
-          ls -lh ScanVeda-debug.apk ScanVeda-release.aab
+          if [ "$IS_SIGNED" = "true" ]; then
+            cp app/build/outputs/apk/release/app-release.apk ScanVeda-release.apk
+            echo "apk_name=ScanVeda-release.apk" >> "$GITHUB_OUTPUT"
+          else
+            cp app/build/outputs/apk/release/app-release-unsigned.apk ScanVeda-release-unsigned.apk
+            echo "apk_name=ScanVeda-release-unsigned.apk" >> "$GITHUB_OUTPUT"
+          fi
+          ls -lh ScanVeda-*
 
-      - name: Upload ScanVeda Debug APK Artifact
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ScanVeda-debug-apk
           path: ScanVeda-debug.apk
 
-      - name: Upload ScanVeda Play Store AAB Artifact
+      - name: Upload Release APK Artifact (Xiaomi / Samsung / OPPO / Vivo / Indus)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScanVeda-store-release-apk
+          path: ${{ steps.outputs.apk_name }}
+
+      - name: Upload Play Store AAB Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ScanVeda-playstore-aab
@@ -83,13 +99,13 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag || true
           if [ "$IS_SIGNED" = "true" ]; then
-            gh release create latest ScanVeda-debug.apk ScanVeda-release.aab \
-              --title "ScanVeda v3.0.0 (Play Store Ready)" \
-              --notes "Responsive edge-to-edge build with adaptive icons, R8 shrinking, signed Play Store .aab & direct test .apk (commit ${GITHUB_SHA::7})." \
+            gh release create latest ScanVeda-debug.apk ScanVeda-release.apk ScanVeda-release.aab \
+              --title "ScanVeda v3.0.0 (Signed Multi-Store Ready)" \
+              --notes "Signed release .apk (for Xiaomi GetApps, Samsung Galaxy Store, OPPO, Vivo, Indus, Uptodown) + signed .aab (for Google Play Store) + debug .apk. Commit ${GITHUB_SHA::7}." \
               --latest
           else
             gh release create latest ScanVeda-debug.apk \
-              --title "ScanVeda v3.0.0 (Responsive Edition)" \
-              --notes "Responsive edge-to-edge build fixing status/nav bar overlap + adaptive icon + R8 Play Store bundle verified (.aab in Actions artifacts, add upload keystore secrets for signed Play Store upload). Commit ${GITHUB_SHA::7}." \
+              --title "ScanVeda v3.0.0 (Multi-Store Build Ready)" \
+              --notes "Direct installable ScanVeda-debug.apk. Unsigned R8 ScanVeda-release-unsigned.apk & ScanVeda-release.aab are verified in Actions Artifacts — add your 4 keystore GitHub Secrets to auto-sign both for store upload! Commit ${GITHUB_SHA::7}." \
               --latest
           fi
