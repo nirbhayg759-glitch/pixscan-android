@@ -84,7 +84,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ScanVeda-store-release-apk
-          path: ${{ steps.outputs.apk_name }}
+          path: ${{ steps.outputs.outputs.apk_name }}
 
       - name: Upload Play Store AAB Artifact
         uses: actions/upload-artifact@v4
