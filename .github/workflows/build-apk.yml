@@ -53,6 +53,6 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest PixScan-debug.apk \
-            --title "PixScan v1.0.0 (Debug APK)" \
-            --notes "Direct Android APK build (commit ${GITHUB_SHA::7}). Tap PixScan-debug.apk to download and install on Android." \
+            --title "PixScan v2.0.0 (CamScanner Edition)" \
+            --notes "Full CamScanner-style UI + Multi-page Scan, ID Card 2-in-1 A4, Magic Color/B&W filters, OCR, E-Signature Stamp, Merge, Compress, KYC Watermark, QR Scanner & Folders (commit ${GITHUB_SHA::7})." \
             --latest
